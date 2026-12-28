@@ -45,10 +45,8 @@ jobs:
             --resource-group rg-cryptosim \
             --name vm-cryptosim \
             --command-id RunShellScript \
-            --scripts "
-              set -euo pipefail
-
-              sudo -u azureuser bash -lc '
+                        --scripts "
+              sudo -u azureuser bash -c '
                 set -euo pipefail
                 cd /opt/cryptosim
 
