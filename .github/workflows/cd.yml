@@ -1,0 +1,62 @@
+
+name: CD - Deploy to Azure VM
+
+on:
+  workflow_run:
+    workflows: ["CI - Cloud Native"]
+    types:
+      - completed
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy CryptoSim
+    runs-on: ubuntu-latest
+
+    if: >
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
+    steps:
+      - name: Checkout exact CI commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Azure login with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy on Azure VM
+        env:
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          az vm run-command invoke \
+            --resource-group rg-cryptosim \
+            --name vm-cryptosim \
+            --command-id RunShellScript \
+            --scripts "
+              set -euo pipefail
+
+              sudo -u azureuser bash -lc '
+                set -euo pipefail
+                cd /opt/cryptosim
+
+                git fetch origin ${IMAGE_TAG}
+                git checkout --detach ${IMAGE_TAG}
+
+                export IMAGE_TAG=${IMAGE_TAG}
+
+                docker-compose pull
+                docker-compose up -d --remove-orphans
+                docker-compose ps
+              '
+            "
