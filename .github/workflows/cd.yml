@@ -39,7 +39,9 @@ jobs:
         env:
           IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
-          az vm run-command invoke \
+          set -euo pipefail
+
+          result=$(az vm run-command invoke \
             --resource-group rg-cryptosim \
             --name vm-cryptosim \
             --command-id RunShellScript \
@@ -55,8 +57,20 @@ jobs:
 
                 export IMAGE_TAG=${IMAGE_TAG}
 
-                docker-compose pull
-                docker-compose up -d --remove-orphans
-                docker-compose ps
+                docker compose pull
+                docker compose up -d --remove-orphans
+                docker compose ps
+
+                echo DEPLOYMENT_OK
               '
-            "
+            " \
+            --output json)
+
+          echo "$result"
+
+          if ! grep -q "DEPLOYMENT_OK" <<< "$result"; then
+            echo "ERROR: Remote deployment did not report success."
+            exit 1
+          fi
+
+          echo "Deployment completed successfully."
