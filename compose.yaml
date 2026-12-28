@@ -57,7 +57,7 @@ services:
       retries: 3
 
   market-updater:
-    build: ./market-updater
+    image: ghcr.io/yasmine9ms/cc-practica-market-updater:${IMAGE_TAG}
     restart: unless-stopped
     environment:
       COIN_GECKO_API_KEY: ${COIN_GECKO_API_KEY}
@@ -72,7 +72,8 @@ services:
         condition: service_healthy
 
   market-service:
-    build: ./market-service
+    market-service:
+    image: ghcr.io/yasmine9ms/cc-practica-market-service:${IMAGE_TAG}
     restart: unless-stopped
     environment:
       REDIS_HOST: ${REDIS_HOST}
@@ -86,7 +87,7 @@ services:
         condition: service_healthy
 
   trading-service:
-    build: ./trading-service
+    image: ghcr.io/yasmine9ms/cc-practica-trading-service:${IMAGE_TAG}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -107,7 +108,7 @@ services:
         condition: service_healthy
 
   frontend:
-    build: ./frontend
+    image: ghcr.io/yasmine9ms/cc-practica-frontend:${IMAGE_TAG}
     restart: unless-stopped
     networks:
       - internal
