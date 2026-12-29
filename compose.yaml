@@ -40,6 +40,7 @@ services:
       - "80:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deployment-state:/etc/nginx/deployment-state:ro
     networks:
       - internal
       - public
@@ -56,6 +57,7 @@ services:
       timeout: 5s
       retries: 3
 
+  # Servicio único compartido por los dos entornos.
   market-updater:
     image: ghcr.io/yasmine9ms/cc-practica-market-updater:${IMAGE_TAG}
     restart: unless-stopped
@@ -71,8 +73,9 @@ services:
       redis:
         condition: service_healthy
 
+  # BLUE: servicios originales.
   market-service:
-    image: ghcr.io/yasmine9ms/cc-practica-market-service:${IMAGE_TAG}
+    image: ghcr.io/yasmine9ms/cc-practica-market-service:${BLUE_IMAGE_TAG:-${IMAGE_TAG}}
     restart: unless-stopped
     environment:
       REDIS_HOST: ${REDIS_HOST}
@@ -84,9 +87,15 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   trading-service:
-    image: ghcr.io/yasmine9ms/cc-practica-trading-service:${IMAGE_TAG}
+    image: ghcr.io/yasmine9ms/cc-practica-trading-service:${BLUE_IMAGE_TAG:-${IMAGE_TAG}}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -105,9 +114,15 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/docs', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   frontend:
-    image: ghcr.io/yasmine9ms/cc-practica-frontend:${IMAGE_TAG}
+    image: ghcr.io/yasmine9ms/cc-practica-frontend:${BLUE_IMAGE_TAG:-${IMAGE_TAG}}
     restart: unless-stopped
     networks:
       - internal
@@ -116,6 +131,80 @@ services:
         condition: service_started
       trading-service:
         condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # GREEN: segunda versión, activada explícitamente mediante el perfil green.
+  market-service-green:
+    profiles: ["green"]
+    image: ghcr.io/yasmine9ms/cc-practica-market-service:${GREEN_IMAGE_TAG:-${IMAGE_TAG}}
+    restart: unless-stopped
+    environment:
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: ${REDIS_DB}
+    networks:
+      - internal
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  trading-service-green:
+    profiles: ["green"]
+    image: ghcr.io/yasmine9ms/cc-practica-trading-service:${GREEN_IMAGE_TAG:-${IMAGE_TAG}}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: cryptosim
+      HOST: ${HOST}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: ${REDIS_DB}
+      JWT_SECRET: ${JWT_SECRET}
+    networks:
+      - internal
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/docs', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend-green:
+    profiles: ["green"]
+    image: ghcr.io/yasmine9ms/cc-practica-frontend:${GREEN_IMAGE_TAG:-${IMAGE_TAG}}
+    restart: unless-stopped
+    networks:
+      - internal
+    depends_on:
+      market-service-green:
+        condition: service_started
+      trading-service-green:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
 volumes:
   postgres_data:

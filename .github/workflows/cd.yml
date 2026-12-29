@@ -11,6 +11,11 @@ permissions:
   contents: read
   id-token: write
 
+# Evita dos despliegues simultáneos sobre la misma VM.
+concurrency:
+  group: cryptosim-production
+  cancel-in-progress: false
+
 jobs:
   audit:
     name: Terraform drift audit
@@ -70,9 +75,15 @@ jobs:
           fi
 
   deploy:
-    name: Deploy CryptoSim
+    name: Blue-Green Deployment
     runs-on: ubuntu-latest
     needs: audit
+    timeout-minutes: 30
+
+    if: >
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
 
     steps:
       - name: Checkout exact CI commit
@@ -88,11 +99,13 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Deploy on Azure VM
+      - name: Deploy Blue-Green on Azure VM
         env:
           IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+
+          echo "Starting Blue-Green deployment: ${IMAGE_TAG}"
 
           result=$(az vm run-command invoke \
             --resource-group rg-cryptosim \
@@ -103,26 +116,21 @@ jobs:
                 set -euo pipefail
                 cd /opt/cryptosim
 
+                echo Fetching deployment commit...
                 git fetch origin ${IMAGE_TAG}
                 git checkout --detach ${IMAGE_TAG}
 
-                export IMAGE_TAG=${IMAGE_TAG}
-
-                docker compose pull
-                docker compose up -d --remove-orphans
-                docker compose restart reverse-proxy
-                docker compose ps
-
-                echo DEPLOYMENT_OK
+                echo Starting Blue-Green deployment...
+                bash scripts/deploy-blue-green.sh ${IMAGE_TAG}
               '
             " \
             --output json)
 
           echo "$result"
 
-          if ! grep -q "DEPLOYMENT_OK" <<< "$result"; then
-            echo "ERROR: Remote deployment did not report success."
+          if ! grep -q "BLUE_GREEN_DEPLOYMENT_OK" <<< "$result"; then
+            echo "ERROR: Blue-Green deployment did not complete successfully."
             exit 1
           fi
 
-          echo "Deployment completed successfully."
+          echo "Blue-Green deployment completed successfully."

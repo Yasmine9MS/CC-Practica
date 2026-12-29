@@ -34,3 +34,13 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# Terraform plans
+*.tfplan
+tfplan
+# Blue-Green runtime state (generated on the VM)
+/deployment-state/active-upstream.conf
+/deployment-state/active-color
+/deployment-state/active-image-tag
+/deployment-state/blue-image-tag
+/deployment-state/green-image-tag
