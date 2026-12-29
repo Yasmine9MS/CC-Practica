@@ -110,6 +110,7 @@ jobs:
 
                 docker compose pull
                 docker compose up -d --remove-orphans
+                docker compose restart reverse-proxy
                 docker compose ps
 
                 echo DEPLOYMENT_OK
