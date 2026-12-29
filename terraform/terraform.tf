@@ -10,11 +10,11 @@ terraform {
 
   backend "azurerm" {
     resource_group_name  = "rg-cc-terraform-state"
-    storage_account_name = "ccstate202177"
+    storage_account_name = "ccstate202177students"
     container_name       = "tfstate"
     key                  = "cryptosim.tfstate"
 
-    subscription_id = "b99004a0-fb38-4e24-b851-56afce21941a"
+    subscription_id = "c0b3e2e9-c8d5-4f1d-b19c-341cfcf94ae0"
     tenant_id       = "562c5992-4edc-46af-9b68-63c3d073f88f"
 
     use_azuread_auth = true
